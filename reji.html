@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SitcomStage-3D — Broadcast Reji Control Room</title>
+  <meta name="description" content="Remote Phone & Desktop Broadcast Reji Switcher for SitcomStage-3D Virtual Production Studio." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314171d'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23dc4a3e'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b0d11;
+      --panel: #13171e;
+      --panel-alt: #181d26;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.17);
+      --text: #eceff4;
+      --muted: #8f9aa8;
+      --amber: #e69d3c;
+      --amber-soft: rgba(230, 157, 60, 0.18);
+      --teal: #49c5aa;
+      --teal-soft: rgba(73, 197, 170, 0.16);
+      --red: #dc4a3e;
+      --red-soft: rgba(220, 74, 62, 0.22);
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    /* Top Broadcast Tally Bar */
+    .reji-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: rgba(15, 18, 24, 0.96);
+      border-bottom: 1px solid var(--border-strong);
+      backdrop-filter: blur(12px);
+    }
+    .brand-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand-title { font-size: 12px; font-weight: 700; letter-spacing: 0.14em; }
+    .on-air-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: var(--red-soft);
+      border: 1px solid rgba(220, 74, 62, 0.55);
+      color: #ffaaa2;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .tally-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 8px rgba(220, 74, 62, 0.85);
+    }
+    .telemetry-strip {
+      display: flex; align-items: center; gap: 10px;
+      padding: 4px 10px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .telemetry-strip strong { color: var(--text); font-weight: 600; }
+
+    .connect-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .room-input {
+      width: 132px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: rgba(0, 0, 0, 0.45);
+      color: var(--text);
+      font-size: 12px;
+      text-transform: uppercase;
+    }
+    .btn {
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.11); }
+    .btn:active { transform: translateY(1px); }
+    .btn.primary { background: var(--amber); border-color: var(--amber); color: #111318; }
+    .btn.teal { background: var(--teal-soft); border-color: rgba(73, 197, 170, 0.55); color: #84ead4; }
+    .btn.danger { background: var(--red-soft); border-color: rgba(220, 74, 62, 0.55); color: #ffaaa2; }
+    .btn.active { background: var(--amber-soft); border-color: rgba(230, 157, 60, 0.65); color: #f6c478; }
+    .btn.teal-active { background: var(--teal-soft); border-color: rgba(73, 197, 170, 0.65); color: #84ead4; }
+
+    .status-banner {
+      padding: 6px 14px;
+      background: #10141b;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--teal);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .status-banner a { color: var(--amber); text-decoration: none; font-weight: 600; }
+
+    /* Main Switcher Console Grid */
+    .console-grid {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 14px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 820px) {
+      .console-grid { grid-template-columns: 1fr; padding: 10px; }
+    }
+
+    .module {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .module-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 7px;
+    }
+    .module-head h2 {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .module-meta { font-size: 11px; color: var(--amber); }
+
+    /* Camera Program Bus */
+    .cam-bus {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+    @media (max-width: 520px) {
+      .cam-bus { grid-template-columns: repeat(2, 1fr); }
+    }
+    .pgm-btn {
+      min-height: 54px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--panel-alt);
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+    }
+    .pgm-btn .pgm-id { font-size: 10px; color: var(--muted); }
+    .pgm-btn .pgm-name { font-size: 12px; font-weight: 600; }
+    .pgm-btn.active {
+      background: var(--red-soft);
+      border-color: rgba(220, 74, 62, 0.8);
+      color: #fff;
+    }
+    .pgm-btn.active .pgm-id { color: #ffaaa2; }
+
+    /* Zoom Rocker */
+    .zoom-rocker {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 7px;
+    }
+    .zoom-presets {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .slider-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--amber);
+      height: 24px;
+      cursor: pointer;
+    }
+
+    /* Grids for Actions, Tracking, Transport, Gyro */
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .touch-btn { min-height: 40px; padding: 8px 6px; font-size: 11.5px; }
+
+    .actor-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .actor-select {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: rgba(0, 0, 0, 0.42);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .gyro-readout {
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.36);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <header class="reji-header">
+    <div class="brand-group">
+      <span class="brand-title">SITCOMSTAGE-3D · REJI</span>
+      <span class="on-air-pill mono"><span class="tally-dot"></span><span id="reji-cam-tally">AUTO · WIDE</span></span>
+      <div class="telemetry-strip mono">
+        <span>LENS <strong id="reji-lens-val">32mm</strong></span>
+        <span>FRAME <strong id="reji-frame-val">F001/360</strong></span>
+      </div>
+    </div>
+    <div class="connect-bar">
+      <input id="input-room-id" class="room-input mono" type="text" placeholder="SITCOM-XXXX" aria-label="Studio Room ID" />
+      <button id="btn-connect" class="btn primary">Connect</button>
+    </div>
+  </header>
+
+  <div class="status-banner mono">
+    <span id="reji-status-text">Ready — Desktop BroadcastChannel active. Enter Room ID or scan QR from Studio for Phone link.</span>
+    <a href="./index.html">Open 3D Studio ↗</a>
+  </div>
+
+  <main class="console-grid">
+    <!-- 1. PROGRAM CAMERA SWITCHER -->
+    <section class="module">
+      <div class="module-head">
+        <h2>Program Camera Switcher (PGM Bus)</h2>
+        <span class="module-meta mono" id="reji-cam-mode">MODE: AUTO</span>
+      </div>
+      <div class="cam-bus">
+        <button class="pgm-btn active" data-cam="AUTO"><span class="pgm-id mono">AUTO</span><span class="pgm-name">Auto Edit</span></button>
+        <button class="pgm-btn" data-cam="Cam_Wide_Master"><span class="pgm-id mono">CAM 1</span><span class="pgm-name">Wide Master</span></button>
+        <button class="pgm-btn" data-cam="Cam_Handheld_A"><span class="pgm-id mono">CAM 2</span><span class="pgm-name">Handheld</span></button>
+        <button class="pgm-btn" data-cam="Cam_Confessional"><span class="pgm-id mono">CAM 3</span><span class="pgm-name">Confessional</span></button>
+        <button class="pgm-btn" data-cam="Cam_OTS_A"><span class="pgm-id mono">CAM 4</span><span class="pgm-name">OTS Alex</span></button>
+        <button class="pgm-btn" data-cam="Cam_OTS_B"><span class="pgm-id mono">CAM 5</span><span class="pgm-name">OTS Maya</span></button>
+        <button class="pgm-btn" data-cam="Cam_QA_Overhead"><span class="pgm-id mono">CAM 6</span><span class="pgm-name">Overhead</span></button>
+        <button class="pgm-btn" data-cam="ORBIT"><span class="pgm-id mono">FREE</span><span class="pgm-name">Free Orbit</span></button>
+      </div>
+    </section>
+
+    <!-- 2. OPTICAL ZOOM & TRANSPORT -->
+    <section class="module">
+      <div class="module-head">
+        <h2>Optical Zoom &amp; Timeline Transport</h2>
+        <span class="module-meta mono" id="reji-zoom-meta">NATIVE LENS</span>
+      </div>
+      <div class="zoom-rocker">
+        <button id="btn-zoom-out" class="btn touch-btn">Zoom Out (−)</button>
+        <button id="btn-zoom-reset" class="btn touch-btn">Reset Lens</button>
+        <button id="btn-zoom-in" class="btn touch-btn primary">Zoom In (+)</button>
+      </div>
+      <div class="zoom-presets">
+        <button class="btn" data-lens="24">24mm</button>
+        <button class="btn" data-lens="35">35mm</button>
+        <button class="btn" data-lens="50">50mm</button>
+        <button class="btn" data-lens="85">85mm</button>
+        <button class="btn" data-lens="120">120mm</button>
+      </div>
+      <div class="slider-row">
+        <span class="mono" style="font-size:11px;color:var(--muted);">16mm</span>
+        <input id="slider-reji-lens" type="range" min="16" max="135" step="1" value="35" aria-label="Optical Focal Length" />
+        <span class="mono" style="font-size:11px;color:var(--muted);">135mm</span>
+      </div>
+
+      <div class="grid-3" style="margin-top:4px;">
+        <button id="btn-reji-play" class="btn primary touch-btn">Play / Pause</button>
+        <button id="btn-reji-step-back" class="btn touch-btn">−1 Frame</button>
+        <button id="btn-reji-step-fwd" class="btn touch-btn">+1 Frame</button>
+      </div>
+      <div class="grid-3">
+        <button class="btn" data-beat="1">Beat 1 · Wide</button>
+        <button class="btn" data-beat="121">Beat 2 · Zoom</button>
+        <button class="btn" data-beat="241">Beat 3 · Conf.</button>
+      </div>
+      <div class="slider-row">
+        <span class="mono" style="font-size:11px;color:var(--muted);">F1</span>
+        <input id="slider-reji-frame" type="range" min="1" max="360" step="1" value="1" aria-label="Timeline Frame" />
+        <span class="mono" style="font-size:11px;color:var(--muted);">F360</span>
+      </div>
+    </section>
+
+    <!-- 3. ACTOR FULL-BODY PHYSICAL ACTIONS -->
+    <section class="module">
+      <div class="module-head">
+        <h2>Actor Physical Actions &amp; Body Rig</h2>
+        <span class="module-meta mono" id="reji-action-meta">TIMELINE</span>
+      </div>
+      <div class="actor-bar">
+        <select id="select-reji-actor" class="actor-select" aria-label="Target Actor">
+          <option value="Char_B_Maya" selected>Maya (Lead Eng)</option>
+          <option value="Char_A_Alex">Alex (Founder)</option>
+          <option value="Char_C_Devon">Devon (PM)</option>
+        </select>
+        <button id="btn-reji-bones" class="btn">Bones</button>
+      </div>
+      <div class="grid-4">
+        <button class="btn touch-btn active" data-action="timeline">Timeline</button>
+        <button class="btn touch-btn" data-action="stand">Stand Up</button>
+        <button class="btn touch-btn" data-action="sit">Sit Down</button>
+        <button class="btn touch-btn" data-action="walk">Walk</button>
+        <button class="btn touch-btn" data-action="run">Run</button>
+        <button class="btn touch-btn" data-action="crouch">Crouch</button>
+        <button class="btn touch-btn" data-action="wave">Wave Hand</button>
+        <button id="btn-reji-reset-rig" class="btn touch-btn">Reset Rig</button>
+      </div>
+    </section>
+
+    <!-- 4. AUTO-TRACKING, QR CODE LOCK, PHONE GYRO & LIGHTING -->
+    <section class="module">
+      <div class="module-head">
+        <h2>Tracking Lock, QR Code &amp; Remote Gyro</h2>
+        <span class="module-meta mono" id="reji-track-meta">TRACK: OFF</span>
+      </div>
+      <div class="grid-3">
+        <button class="btn touch-btn teal-active" data-track="off">Track Off</button>
+        <button class="btn touch-btn" data-track="actor:Char_B_Maya">Track Maya</button>
+        <button class="btn touch-btn" data-track="actor:Char_A_Alex">Track Alex</button>
+        <button class="btn touch-btn" data-track="actor:Char_C_Devon">Track Devon</button>
+        <button class="btn touch-btn" data-track="selected">Selected Obj</button>
+        <button class="btn touch-btn" data-track="qr">QR / Barcode</button>
+      </div>
+      <div class="grid-3">
+        <button class="btn active" data-track-mode="lookat">Look-At</button>
+        <button class="btn" data-track-mode="follow">Follow Dolly</button>
+        <button class="btn" data-track-mode="reticle">HUD Reticle</button>
+      </div>
+
+      <div class="module-head" style="margin-top:4px;">
+        <h2>Remote Phone Gyroscope → Studio Camera</h2>
+      </div>
+      <div class="gyro-readout mono">
+        <span id="reji-gyro-state">GYRO STREAM: OFF</span>
+        <span id="reji-gyro-angles">0° / 0°</span>
+      </div>
+      <div class="grid-3">
+        <button id="btn-reji-gyro-phone" class="btn teal touch-btn">Stream Phone Gyro</button>
+        <button id="btn-reji-gyro-sim" class="btn touch-btn">Gyro Sim</button>
+        <button id="btn-reji-gyro-stop" class="btn danger touch-btn">Stop Gyro</button>
+      </div>
+
+      <div class="module-head" style="margin-top:4px;">
+        <h2>Stage Lighting Presets</h2>
+      </div>
+      <div class="grid-3">
+        <button class="btn active" data-lighting="broadcast">Broadcast</button>
+        <button class="btn" data-lighting="daylight">Daylight</button>
+        <button class="btn" data-lighting="latenight">Cine Night</button>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { RejiSyncRemote } from './reji_sync.js';
+    import { GyroVCamController } from './gyro_vcam.js';
+
+    const params = new URLSearchParams(window.location.search);
+    const initialRoom = (params.get('room') || '').trim().toUpperCase();
+
+    const roomInput = document.getElementById('input-room-id');
+    const statusText = document.getElementById('reji-status-text');
+    const camTally = document.getElementById('reji-cam-tally');
+    const camModeEl = document.getElementById('reji-cam-mode');
+    const lensValEl = document.getElementById('reji-lens-val');
+    const zoomMetaEl = document.getElementById('reji-zoom-meta');
+    const frameValEl = document.getElementById('reji-frame-val');
+    const frameSlider = document.getElementById('slider-reji-frame');
+    const lensSlider = document.getElementById('slider-reji-lens');
+    const actionMetaEl = document.getElementById('reji-action-meta');
+    const trackMetaEl = document.getElementById('reji-track-meta');
+    const actorSelect = document.getElementById('select-reji-actor');
+    const bonesBtn = document.getElementById('btn-reji-bones');
+    const playBtn = document.getElementById('btn-reji-play');
+    const gyroStateEl = document.getElementById('reji-gyro-state');
+    const gyroAnglesEl = document.getElementById('reji-gyro-angles');
+
+    let isPlaying = true;
+    let bonesVisible = false;
+    let draggingFrame = false;
+
+    const remote = new RejiSyncRemote({
+      roomCode: initialRoom,
+      onStatus: (msg) => {
+        statusText.textContent = msg;
+      },
+      onTelemetry: (s) => {
+        if (!s) return;
+        isPlaying = !!s.playing;
+        bonesVisible = !!s.showBones;
+        playBtn.textContent = isPlaying ? 'Pause' : 'Play';
+        bonesBtn.classList.toggle('teal-active', bonesVisible);
+
+        camTally.textContent = `${s.cameraMode === 'AUTO' ? 'AUTO · ' : ''}${String(s.resolvedCamera || 'CAM').toUpperCase()}`;
+        camModeEl.textContent = `MODE: ${s.cameraMode}`;
+        lensValEl.textContent = `${Math.round(s.lensMm || 35)}mm`;
+        zoomMetaEl.textContent = s.lensOverride ? `ZOOM OVERRIDE: ${Math.round(s.lensMm)}mm` : 'NATIVE LENS';
+        if (s.lensMm) lensSlider.value = String(Math.round(s.lensMm));
+
+        const f = Math.round(s.currentFrame || 1);
+        frameValEl.textContent = `F${String(f).padStart(3, '0')}/360`;
+        if (!draggingFrame) frameSlider.value = String(f);
+
+        document.querySelectorAll('.pgm-btn').forEach((b) => b.classList.toggle('active', b.dataset.cam === s.cameraMode));
+        if (s.trackTarget) {
+          trackMetaEl.textContent = `TRACK: ${s.trackTarget.toUpperCase()}`;
+          document.querySelectorAll('[data-track]').forEach((b) => b.classList.toggle('teal-active', b.dataset.track === s.trackTarget));
+        }
+        if (s.trackMode) {
+          document.querySelectorAll('[data-track-mode]').forEach((b) => b.classList.toggle('active', b.dataset.trackMode === s.trackMode));
+        }
+        if (s.actorActions && s.actorActions[actorSelect.value]) {
+          const act = s.actorActions[actorSelect.value];
+          actionMetaEl.textContent = act.toUpperCase();
+          document.querySelectorAll('[data-action]').forEach((b) => b.classList.toggle('active', b.dataset.action === act));
+        }
+      },
+    });
+
+    if (initialRoom) {
+      roomInput.value = initialRoom;
+      remote.connect(initialRoom);
+    }
+
+    document.getElementById('btn-connect').addEventListener('click', () => {
+      const code = roomInput.value.trim().toUpperCase();
+      remote.connect(code);
+    });
+
+    // Camera Switcher Bus
+    document.querySelectorAll('.pgm-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.pgm-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        remote.send('set_camera', { mode: btn.dataset.cam });
+      });
+    });
+
+    // Optical Zoom Controls
+    document.getElementById('btn-zoom-in').addEventListener('click', () => remote.send('zoom_delta', { deltaMm: 10 }));
+    document.getElementById('btn-zoom-out').addEventListener('click', () => remote.send('zoom_delta', { deltaMm: -10 }));
+    document.getElementById('btn-zoom-reset').addEventListener('click', () => remote.send('reset_zoom', {}));
+    document.querySelectorAll('[data-lens]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mm = Number(btn.dataset.lens);
+        lensSlider.value = String(mm);
+        remote.send('set_lens', { lensMm: mm });
+      });
+    });
+    lensSlider.addEventListener('input', (e) => {
+      const mm = Number(e.target.value);
+      lensValEl.textContent = `${mm}mm`;
+      remote.send('set_lens', { lensMm: mm });
+    });
+
+    // Transport & Beats
+    playBtn.addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      playBtn.textContent = isPlaying ? 'Pause' : 'Play';
+      remote.send('set_playing', { playing: isPlaying });
+    });
+    document.getElementById('btn-reji-step-back').addEventListener('click', () => remote.send('step_frame', { delta: -1 }));
+    document.getElementById('btn-reji-step-fwd').addEventListener('click', () => remote.send('step_frame', { delta: 1 }));
+    document.querySelectorAll('[data-beat]').forEach((btn) => {
+      btn.addEventListener('click', () => remote.send('jump_frame', { frame: Number(btn.dataset.beat) }));
+    });
+    frameSlider.addEventListener('pointerdown', () => { draggingFrame = true; });
+    frameSlider.addEventListener('pointerup', () => { draggingFrame = false; });
+    frameSlider.addEventListener('input', (e) => {
+      remote.send('jump_frame', { frame: Number(e.target.value) });
+    });
+
+    // Actor Physical Actions & Bones
+    document.querySelectorAll('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const action = btn.dataset.action;
+        document.querySelectorAll('[data-action]').forEach((b) => b.classList.toggle('active', b === btn));
+        actionMetaEl.textContent = action.toUpperCase();
+        remote.send('set_action', { actorId: actorSelect.value, action });
+      });
+    });
+    document.getElementById('btn-reji-reset-rig').addEventListener('click', () => remote.send('reset_rig', { actorId: actorSelect.value }));
+    bonesBtn.addEventListener('click', () => {
+      bonesVisible = !bonesVisible;
+      bonesBtn.classList.toggle('teal-active', bonesVisible);
+      remote.send('set_bones', { visible: bonesVisible });
+    });
+
+    // Tracking & QR Lock
+    document.querySelectorAll('[data-track]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-track]').forEach((b) => b.classList.toggle('teal-active', b === btn));
+        trackMetaEl.textContent = `TRACK: ${btn.dataset.track.toUpperCase()}`;
+        remote.send('set_track', { target: btn.dataset.track });
+      });
+    });
+    document.querySelectorAll('[data-track-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-track-mode]').forEach((b) => b.classList.toggle('active', b === btn));
+        remote.send('set_track_mode', { mode: btn.dataset.trackMode });
+      });
+    });
+
+    // Lighting Presets
+    document.querySelectorAll('[data-lighting]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-lighting]').forEach((b) => b.classList.toggle('active', b === btn));
+        remote.send('set_lighting', { preset: btn.dataset.lighting });
+      });
+    });
+
+    // Remote Phone Gyroscope Streamer → Desktop 3D Studio Camera
+    const gyro = new GyroVCamController({
+      onStatus: (msg) => { gyroStateEl.textContent = msg; },
+    });
+
+    document.getElementById('btn-reji-gyro-phone').addEventListener('click', async () => {
+      await gyro.enableHardwareGyro();
+    });
+    document.getElementById('btn-reji-gyro-sim').addEventListener('click', () => {
+      gyro.enableSimulator();
+    });
+    document.getElementById('btn-reji-gyro-stop').addEventListener('click', () => {
+      gyro.disable();
+      gyroStateEl.textContent = 'GYRO STREAM: OFF';
+      gyroAnglesEl.textContent = '0° / 0°';
+      remote.send('gyro_stop', {});
+    });
+
+    let lastTick = performance.now();
+    setInterval(() => {
+      const now = performance.now();
+      const dt = Math.min(0.1, (now - lastTick) / 1000);
+      lastTick = now;
+      if (!gyro.enabled) return;
+      const g = gyro.update(dt);
+      if (g) {
+        gyroAnglesEl.textContent = `${Math.round(g.yawDeg)}° / ${Math.round(g.pitchDeg)}°`;
+        remote.send('gyro_stream', g);
+      }
+    }, 33);
+  </script>
+</body>
+</html>

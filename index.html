@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SitcomStage-3D — Open-Source Virtual Production, Rigging &amp; Webcam Mocap Studio</title>
-  <meta name="description" content="Open-source Unreal/MetaHuman-inspired WebGL2 virtual production studio with real-time MediaPipe webcam motion capture, humanoid bone rigging, virtual camera tracking, and Unity/Blender export." />
+  <title>SitcomStage-3D — Virtual Production, Multi-Cam Mocap, Gyro VCam &amp; 3D Layer Studio</title>
+  <meta name="description" content="Open-source WebGL2 virtual production studio with FBX/OBJ/GLB character & prop import-export, multi-camera MediaPipe mocap, phone gyroscope VCam, object/actor/video tracking, and editable 3D layers." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314171d'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23e69d3c'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -22,9 +22,9 @@
 <body>
   <div id="viewport-container" aria-label="3D WebGL Virtual Production Viewport"></div>
 
-  <!-- Hidden video element for open-source MediaPipe webcam capture -->
-  <video id="mocap-video" class="hidden" playsinline muted></video>
-  <input id="custom-human-input" type="file" accept=".glb,.gltf,.vrm" class="hidden" />
+  <!-- Hidden file pickers for FBX / OBJ / GLB / VRM Character & Prop Import -->
+  <input id="import-char-input" type="file" accept=".glb,.gltf,.vrm,.fbx,.obj" class="hidden" />
+  <input id="import-prop-input" type="file" accept=".glb,.gltf,.fbx,.obj" class="hidden" />
 
   <!-- Subtle Unreal Cine-Camera Safe-Area Viewfinder Overlay -->
   <div id="cine-guides" class="cine-guides" aria-hidden="true">
@@ -35,15 +35,50 @@
     <span class="reticle"></span>
   </div>
 
+  <!-- Live 3D Screen-Space Auto-Tracking Reticle -->
+  <div id="tracking-reticle" class="tracking-reticle hidden" aria-hidden="true">
+    <span class="trk-corner tl"></span>
+    <span class="trk-corner tr"></span>
+    <span class="trk-corner bl"></span>
+    <span class="trk-corner br"></span>
+    <div id="tracking-reticle-label" class="tracking-label mono">TRACKING · MAYA · 2.4m</div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="studio-toast" class="studio-toast hidden mono" role="status" aria-live="polite"></div>
+
+  <!-- Broadcast Reji Control Pairing Modal (Phone QR + Desktop Window) -->
+  <div id="reji-modal" class="reji-modal hidden" role="dialog" aria-modal="true" aria-labelledby="reji-modal-title">
+    <div class="reji-modal-card">
+      <div class="reji-modal-head">
+        <h2 id="reji-modal-title">Broadcast Reji Control Room</h2>
+        <button id="btn-close-reji" class="mini-btn" aria-label="Close Reji Modal">×</button>
+      </div>
+      <p class="hint-text">Control cameras, optical zoom, physical actor actions, QR tracking, and phone gyroscope live from a second phone/tablet or Desktop window.</p>
+      <div class="reji-qr-wrap">
+        <canvas id="reji-qr-canvas" width="184" height="184"></canvas>
+        <div class="reji-room-info">
+          <div class="section-sublabel" style="margin-top:0;">Studio Room ID</div>
+          <div id="reji-room-code" class="reji-room-code mono">SITCOM-0000</div>
+          <div id="reji-host-status" class="reji-host-status mono">Desktop Bus Ready</div>
+          <div class="action-grid-2" style="margin-top:10px;">
+            <button id="btn-open-desktop-reji" class="focus-btn accent-soft">Desktop Reji ↗</button>
+            <button id="btn-copy-reji-url" class="focus-btn">Copy URL</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Loading Overlay -->
   <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
     <div class="loading-card">
       <div class="loading-brand">SITCOMSTAGE-3D</div>
-      <div class="loading-subtitle">Open-Source Virtual Production &amp; Humanoid Mocap Studio</div>
+      <div class="loading-subtitle">Multi-Cam Mocap · Gyro VCam · FBX/OBJ/GLB · Editable Layers · Reji</div>
       <div class="loading-bar-track">
         <div id="loading-bar-fill" class="loading-bar-fill"></div>
       </div>
-      <div id="loading-status" class="loading-status">Initializing WebGL2 ACES Filmic renderer…</div>
+      <div id="loading-status" class="loading-status">Initializing WebGL2 ACES Filmic studio…</div>
     </div>
   </div>
 
@@ -57,88 +92,272 @@
         <span class="divider">/</span>
         <span id="active-lens-label" class="mono muted">32mm</span>
       </div>
+      <div class="zoom-pill" role="group" aria-label="Optical Zoom">
+        <button id="btn-zoom-out" class="zoom-btn mono" title="Zoom Out ([)">−</button>
+        <button id="btn-zoom-reset" class="zoom-btn mono" title="Reset Optical Zoom">Z</button>
+        <button id="btn-zoom-in" class="zoom-btn mono" title="Zoom In (])">+</button>
+      </div>
       <span id="active-beat-label" class="beat-caption">Beat 1 — Wide Establishing</span>
-      <span id="mocap-badge" class="mocap-badge hidden mono">LIVELINK OFF</span>
+      <span id="mocap-badge" class="mocap-badge hidden mono">MULTICAM LIVE</span>
+      <span id="gyro-badge" class="gyro-badge hidden mono">GYRO VCAM</span>
     </div>
 
     <div class="header-right">
-      <button id="btn-quick-webcam" class="icon-btn accent" title="Start Open-Source Webcam Motion Capture">Webcam Mocap</button>
+      <button id="btn-open-reji" class="icon-btn reji-btn" title="Open Phone / Desktop Reji Control Room">Reji Control</button>
+      <button id="btn-quick-multicam" class="icon-btn accent" title="Connect 2-Cam Dual Mocap (Actor + VCam)">+2-Cam</button>
+      <button id="btn-quick-gyro" class="icon-btn" title="Enable Phone Gyroscope Virtual Camera">Gyro</button>
       <button id="btn-toggle-bones" class="icon-btn" title="Show 3D Humanoid Skeleton / Bone Rig (B)">Bones</button>
       <div class="segmented-control" role="group" aria-label="Shading Mode">
-        <button id="btn-shade-pbr" class="seg-btn active" data-shade="pbr" title="Realistic PBR Shading">PBR</button>
-        <button id="btn-shade-clay" class="seg-btn" data-shade="clay" title="Clay Sculpt Previz">Clay</button>
-        <button id="btn-shade-wire" class="seg-btn" data-shade="wire" title="Wireframe Topology">Wire</button>
+        <button id="btn-shade-pbr" class="seg-btn active" data-shade="pbr">PBR</button>
+        <button id="btn-shade-clay" class="seg-btn" data-shade="clay">Clay</button>
+        <button id="btn-shade-wire" class="seg-btn" data-shade="wire">Wire</button>
       </div>
       <button id="btn-toggle-inspector" class="icon-btn active" title="Toggle Studio Inspector">Inspector</button>
-      <button id="btn-open-unity" class="icon-btn" title="Unity, MetaHuman GLB &amp; Pipeline Export">Unity / GLB</button>
       <button id="btn-toggle-hud" class="icon-btn subtle" title="Hide UI (H)">HUD</button>
     </div>
   </header>
 
-  <!-- Floating HUD Restore Button -->
   <button id="btn-restore-hud" class="restore-hud-btn hidden" title="Show Studio Controls (H)">Show Studio UI (H)</button>
 
-  <!-- Right Tabbed Studio Inspector Panel -->
+  <!-- Right 4-Tab Virtual Production Studio Inspector -->
   <aside id="inspector-panel" class="inspector-panel hud-element" aria-label="Virtual Production Inspector">
     <div class="inspector-tabs" role="tablist">
-      <button class="tab-btn active" data-tab="mocap" role="tab" aria-selected="true">Mocap &amp; Rig</button>
-      <button class="tab-btn" data-tab="lookdev" role="tab" aria-selected="false">Look-Dev</button>
-      <button class="tab-btn" data-tab="scene" role="tab" aria-selected="false">Scene</button>
+      <button class="tab-btn active" data-tab="mocap" role="tab" aria-selected="true">Mocap</button>
+      <button class="tab-btn" data-tab="assets" role="tab" aria-selected="false">Assets</button>
+      <button class="tab-btn" data-tab="layers" role="tab" aria-selected="false">Layers</button>
+      <button class="tab-btn" data-tab="riglook" role="tab" aria-selected="false">Rig/Look</button>
     </div>
 
-    <!-- TAB 1: MOCAP & HUMANOID BONE RIGGING -->
+    <!-- TAB 1: MULTI-CAMERA MOCAP, PHONE GYRO VCAM & AUTO-TRACKING -->
     <div id="tab-mocap" class="tab-content active">
       <section class="panel-section">
         <div class="section-header">
-          <h2>Open-Source LiveLink Mocap</h2>
+          <h2>Multi-Camera Mocap Hub</h2>
           <span id="fps-counter" class="mono muted">-- FPS</span>
         </div>
 
-        <div class="mocap-preview-box">
-          <canvas id="mocap-overlay-canvas" width="236" height="120"></canvas>
-          <div id="mocap-status-text" class="mocap-status-bar mono">Mocap Idle — Start Webcam or Demo</div>
-        </div>
-
-        <div class="action-grid-3">
-          <button id="btn-mocap-webcam" class="preset-btn">Webcam</button>
-          <button id="btn-mocap-demo" class="preset-btn">Demo Feed</button>
-          <button id="btn-mocap-stop" class="preset-btn">Stop</button>
-        </div>
-
-        <div class="section-sublabel">Control Target (Camera / Character)</div>
-        <div class="preset-row">
-          <button class="target-btn active" data-mocap-target="character">Actor Rig</button>
-          <button class="target-btn" data-mocap-target="camera">Virtual Cam</button>
-          <button class="target-btn" data-mocap-target="hybrid">Hybrid</button>
-        </div>
-
         <div class="inline-row">
-          <label class="inline-label" for="select-mocap-actor">Actor Rig</label>
-          <select id="select-mocap-actor" class="compact-select">
+          <select id="select-video-device" class="compact-select" aria-label="Hardware Camera Device">
+            <option value="">Default Webcam (Auto)</option>
+          </select>
+          <button id="btn-scan-cams" class="mini-btn" title="Scan connected cameras">Scan</button>
+        </div>
+
+        <div class="action-grid-3" style="margin-top:6px;">
+          <button id="btn-add-webcam" class="preset-btn">+ Webcam</button>
+          <button id="btn-add-demo-cam" class="preset-btn">+ Demo</button>
+          <button id="btn-stop-all-mocap" class="preset-btn">Stop All</button>
+        </div>
+
+        <button id="btn-preset-2cam" class="focus-btn full-width accent-soft">2-Cam Split: Maya Rig + VCam</button>
+
+        <div id="mocap-channels-list" class="mocap-channels-list"></div>
+        <div id="mocap-status-text" class="mocap-status-bar mono">No active mocap cameras. Connect 1+ cameras above.</div>
+
+        <div class="action-grid-2">
+          <button id="btn-mocap-recenter" class="focus-btn">Recenter All</button>
+          <button id="btn-mocap-record" class="focus-btn">Rec Take</button>
+        </div>
+        <button id="btn-mocap-export" class="focus-btn full-width hidden">Export Mocap JSON</button>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Phone Gyroscope VCam</h2>
+          <span id="gyro-readout" class="mono muted">0° / 0°</span>
+        </div>
+        <div class="action-grid-3">
+          <button id="btn-gyro-phone" class="preset-btn">Phone Gyro</button>
+          <button id="btn-gyro-sim" class="preset-btn">Gyro Sim</button>
+          <button id="btn-gyro-off" class="preset-btn active">Off</button>
+        </div>
+        <div class="slider-group">
+          <label for="slider-gyro-sens"><span>Gyro Sensitivity</span><span id="val-gyro-sens" class="mono">1.0×</span></label>
+          <input id="slider-gyro-sens" type="range" min="0.2" max="2.5" step="0.1" value="1.0" />
+        </div>
+        <div class="slider-group">
+          <label for="slider-gyro-damp"><span>Gimbal Stabilizer</span><span id="val-gyro-damp" class="mono">0.16</span></label>
+          <input id="slider-gyro-damp" type="range" min="0.04" max="0.45" step="0.02" value="0.16" />
+        </div>
+        <button id="btn-gyro-recenter" class="focus-btn full-width">Recenter Horizon</button>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Camera / Object / QR Tracking</h2>
+          <span id="qr-scan-status" class="mono muted">Ready</span>
+        </div>
+        <div class="inline-row">
+          <label class="inline-label" for="select-track-target">Target</label>
+          <select id="select-track-target" class="compact-select">
+            <option value="off" selected>Tracking Off</option>
+            <option value="actor:Char_B_Maya">Actor: Maya (Head)</option>
+            <option value="actor:Char_A_Alex">Actor: Alex (Head)</option>
+            <option value="actor:Char_C_Devon">Actor: Devon (Head)</option>
+            <option value="selected">Selected 3D Object (Markerless)</option>
+            <option value="qr">QR / Barcode Tagged Object</option>
+            <option value="video">Live Video Feed Centroid</option>
+          </select>
+        </div>
+        <div class="preset-row" style="margin-top:6px;">
+          <button class="target-btn active" data-track-mode="lookat">Look-At</button>
+          <button class="target-btn" data-track-mode="follow">Follow Dolly</button>
+          <button class="target-btn" data-track-mode="reticle">HUD Only</button>
+        </div>
+
+        <div class="section-sublabel">QR / Barcode Object Tagging</div>
+        <div class="inline-row">
+          <input id="input-marker-code" type="text" class="compact-input mono" value="PROP-001" placeholder="QR / Barcode ID" />
+          <select id="select-marker-style" class="compact-select" style="max-width:86px;">
+            <option value="qr">QR Code</option>
+            <option value="barcode">Barcode</option>
+          </select>
+        </div>
+        <div class="action-grid-2">
+          <button id="btn-attach-marker" class="focus-btn accent-soft">Attach Code</button>
+          <button id="btn-lock-selected" class="focus-btn">Lock Selected</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 2: FBX / OBJ / GLB IMPORT-EXPORT, DECOR SPAWNER & TRANSFORM GIZMO -->
+    <div id="tab-assets" class="tab-content">
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Import 3D Assets</h2>
+          <span class="mono muted">FBX · OBJ · GLB</span>
+        </div>
+        <div class="action-grid-2">
+          <button id="btn-import-char" class="focus-btn accent-soft">+ Character</button>
+          <button id="btn-import-prop" class="focus-btn">+ Prop / Decor</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Export 3D Assets</h2>
+          <span class="mono muted">Unity / Blender</span>
+        </div>
+        <div class="inline-row">
+          <label class="inline-label" for="select-export-scope">Scope</label>
+          <select id="select-export-scope" class="compact-select">
+            <option value="scene">Full Studio Scene</option>
+            <option value="selected">Selected Object</option>
+            <option value="layer">Active Layer</option>
+            <option value="characters">All Characters</option>
+          </select>
+        </div>
+        <div class="action-grid-3" style="margin-top:7px;">
+          <button id="btn-export-glb" class="preset-btn">Export GLB</button>
+          <button id="btn-export-obj" class="preset-btn">Export OBJ</button>
+          <button id="btn-export-fbx" class="preset-btn">Export FBX</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Add Studio Decor &amp; Props</h2>
+        </div>
+        <div class="focus-grid">
+          <button class="focus-btn" data-spawn="clapperboard">+ Clapperboard</button>
+          <button class="focus-btn" data-spawn="softbox">+ Softbox Light</button>
+          <button class="focus-btn" data-spawn="monitor">+ Monitor</button>
+          <button class="focus-btn" data-spawn="plant">+ Potted Plant</button>
+          <button class="focus-btn" data-spawn="boom_mic">+ Boom Mic</button>
+          <button class="focus-btn" data-spawn="sidetable">+ Side Table</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>3D Transform Gizmo</h2>
+          <span id="selected-obj-badge" class="mono muted">None</span>
+        </div>
+        <p class="hint-text">Click any prop, decor, or character in viewport to edit transform.</p>
+        <div class="preset-row">
+          <button class="gizmo-btn active" data-gizmo="translate">Move (W)</button>
+          <button class="gizmo-btn" data-gizmo="rotate">Rotate (E)</button>
+          <button class="gizmo-btn" data-gizmo="scale">Scale (R)</button>
+        </div>
+        <div class="action-grid-3">
+          <button id="btn-dup-selected" class="preset-btn">Duplicate</button>
+          <button id="btn-del-selected" class="preset-btn">Delete</button>
+          <button id="btn-deselect" class="preset-btn">Deselect</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 3: EDITABLE LAYER MANAGER & OUTLINER -->
+    <div id="tab-layers" class="tab-content">
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Editable Studio Layers</h2>
+          <button id="btn-clear-solo" class="mini-link hidden">Exit Solo</button>
+        </div>
+        <div class="inline-row">
+          <input id="input-new-layer" type="text" class="compact-input" placeholder="New layer name (e.g. 07_VFX)" />
+          <button id="btn-create-layer" class="mini-btn">+ Add</button>
+        </div>
+        <div id="layers-list" class="layers-list"></div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Selected Object Assignment</h2>
+        </div>
+        <div class="inline-row">
+          <label class="inline-label" for="select-obj-layer">Move to</label>
+          <select id="select-obj-layer" class="compact-select"></select>
+        </div>
+        <div class="section-sublabel">Objects in Active Layer (Click to Select)</div>
+        <div id="layer-objects-list" class="layer-objects-list mono"></div>
+      </section>
+    </div>
+
+    <!-- TAB 4: HUMANOID FK BONE RIG & UNREAL CINE LOOK-DEV -->
+    <div id="tab-riglook" class="tab-content">
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Full-Body Actions &amp; FK Rig</h2>
+          <button id="btn-reset-bones" class="mini-link">Reset</button>
+        </div>
+        <div class="inline-row" style="margin-bottom:6px;">
+          <label class="inline-label" for="select-fk-actor">Actor</label>
+          <select id="select-fk-actor" class="compact-select">
             <option value="Char_B_Maya" selected>Maya (Lead Eng)</option>
             <option value="Char_A_Alex">Alex (Founder)</option>
             <option value="Char_C_Devon">Devon (PM)</option>
           </select>
         </div>
-
-        <div class="action-grid-2">
-          <button id="btn-mocap-recenter" class="focus-btn">Recenter Neutral</button>
-          <button id="btn-mocap-record" class="focus-btn">Rec Take</button>
-        </div>
-        <button id="btn-mocap-export" class="focus-btn full-width hidden">Export Mocap JSON (Unity/Blender)</button>
-      </section>
-
-      <section class="panel-section">
-        <div class="section-header">
-          <h2>Humanoid Bone FK Rig</h2>
-          <button id="btn-reset-bones" class="mini-link">Reset</button>
-        </div>
-
         <label class="toggle-row">
           <span>3D Skeleton Overlay (Bones)</span>
           <input id="chk-show-bones" type="checkbox" />
         </label>
 
+        <div class="section-sublabel">Physical Locomotion &amp; Actions</div>
+        <div class="action-grid-4">
+          <button class="preset-btn active" data-body-action="timeline">Timeline</button>
+          <button class="preset-btn" data-body-action="stand">Stand</button>
+          <button class="preset-btn" data-body-action="sit">Sit</button>
+          <button class="preset-btn" data-body-action="walk">Walk</button>
+          <button class="preset-btn" data-body-action="run">Run</button>
+          <button class="preset-btn" data-body-action="crouch">Crouch</button>
+          <button class="preset-btn" data-body-action="wave">Wave</button>
+        </div>
+
+        <div class="section-sublabel">Body / Head / Speech FK</div>
+        <div class="slider-group">
+          <label for="rig-hip-height"><span>Hip Height</span><span id="val-hip-height" class="mono">0.00m</span></label>
+          <input id="rig-hip-height" type="range" min="-40" max="40" step="2" value="0" />
+        </div>
+        <div class="slider-group">
+          <label for="rig-torso-bend"><span>Torso Bend</span><span id="val-torso-bend" class="mono">0°</span></label>
+          <input id="rig-torso-bend" type="range" min="-30" max="50" step="1" value="0" />
+        </div>
+        <div class="slider-group">
+          <label for="rig-spine-twist"><span>Spine Twist</span><span id="val-spine-twist" class="mono">0°</span></label>
+          <input id="rig-spine-twist" type="range" min="-45" max="45" step="1" value="0" />
+        </div>
         <div class="slider-group">
           <label for="rig-head-yaw"><span>Head Yaw</span><span id="val-head-yaw" class="mono">0°</span></label>
           <input id="rig-head-yaw" type="range" min="-45" max="45" step="1" value="0" />
@@ -151,24 +370,47 @@
           <label for="rig-jaw-open"><span>Jaw / Speech</span><span id="val-jaw-open" class="mono">0%</span></label>
           <input id="rig-jaw-open" type="range" min="0" max="100" step="1" value="0" />
         </div>
+
+        <div class="section-sublabel">Hands &amp; Arms FK</div>
         <div class="slider-group">
-          <label for="rig-arm-l"><span>Left Arm Lift</span><span id="val-arm-l" class="mono">0°</span></label>
-          <input id="rig-arm-l" type="range" min="-75" max="35" step="1" value="0" />
+          <label for="rig-arm-l"><span>Left Arm</span><span id="val-arm-l" class="mono">0°</span></label>
+          <input id="rig-arm-l" type="range" min="-80" max="45" step="1" value="0" />
         </div>
         <div class="slider-group">
-          <label for="rig-arm-r"><span>Right Arm Lift</span><span id="val-arm-r" class="mono">0°</span></label>
-          <input id="rig-arm-r" type="range" min="-75" max="35" step="1" value="0" />
+          <label for="rig-hand-l"><span>Left Hand / Wrist</span><span id="val-hand-l" class="mono">0°</span></label>
+          <input id="rig-hand-l" type="range" min="-60" max="60" step="1" value="0" />
+        </div>
+        <div class="slider-group">
+          <label for="rig-arm-r"><span>Right Arm</span><span id="val-arm-r" class="mono">0°</span></label>
+          <input id="rig-arm-r" type="range" min="-80" max="45" step="1" value="0" />
+        </div>
+        <div class="slider-group">
+          <label for="rig-hand-r"><span>Right Hand / Wrist</span><span id="val-hand-r" class="mono">0°</span></label>
+          <input id="rig-hand-r" type="range" min="-60" max="60" step="1" value="0" />
         </div>
 
-        <button id="btn-load-custom-human" class="focus-btn full-width">Load Open-Source Human (.glb / .vrm)</button>
+        <div class="section-sublabel">Legs &amp; Feet FK</div>
+        <div class="slider-group">
+          <label for="rig-leg-l"><span>Left Leg / Knee</span><span id="val-leg-l" class="mono">0°</span></label>
+          <input id="rig-leg-l" type="range" min="-80" max="50" step="1" value="0" />
+        </div>
+        <div class="slider-group">
+          <label for="rig-foot-l"><span>Left Foot / Ankle</span><span id="val-foot-l" class="mono">0°</span></label>
+          <input id="rig-foot-l" type="range" min="-45" max="45" step="1" value="0" />
+        </div>
+        <div class="slider-group">
+          <label for="rig-leg-r"><span>Right Leg / Knee</span><span id="val-leg-r" class="mono">0°</span></label>
+          <input id="rig-leg-r" type="range" min="-80" max="50" step="1" value="0" />
+        </div>
+        <div class="slider-group">
+          <label for="rig-foot-r"><span>Right Foot / Ankle</span><span id="val-foot-r" class="mono">0°</span></label>
+          <input id="rig-foot-r" type="range" min="-45" max="45" step="1" value="0" />
+        </div>
       </section>
-    </div>
 
-    <!-- TAB 2: UNREAL-STYLE LOOK-DEV & LIGHTING -->
-    <div id="tab-lookdev" class="tab-content">
       <section class="panel-section">
         <div class="section-header">
-          <h2>Unreal Cine Lighting</h2>
+          <h2>Unreal Cine Look-Dev</h2>
           <span class="mono muted">ACES Filmic</span>
         </div>
         <div class="preset-row">
@@ -176,7 +418,6 @@
           <button class="preset-btn" data-lighting="daylight">Daylight</button>
           <button class="preset-btn" data-lighting="latenight">Cine Night</button>
         </div>
-
         <div class="slider-group">
           <label for="slider-exposure"><span>Exposure (EV)</span><span id="val-exposure" class="mono">1.08</span></label>
           <input id="slider-exposure" type="range" min="0.45" max="1.75" step="0.05" value="1.08" />
@@ -189,59 +430,8 @@
           <label for="slider-rim"><span>Warm Rim</span><span id="val-rim" class="mono">1.20</span></label>
           <input id="slider-rim" type="range" min="0.00" max="3.00" step="0.05" value="1.20" />
         </div>
-
-        <label class="toggle-row">
-          <span>Soft Shadows</span>
-          <input id="chk-shadows" type="checkbox" checked />
-        </label>
-        <label class="toggle-row">
-          <span>Cine-Cam Safe Guides</span>
-          <input id="chk-cine-guides" type="checkbox" checked />
-        </label>
-      </section>
-    </div>
-
-    <!-- TAB 3: BLENDER COLLECTIONS & STAGE FOCUS -->
-    <div id="tab-scene" class="tab-content">
-      <section class="panel-section">
-        <div class="section-header">
-          <h2>Blender Collections</h2>
-          <span class="mono muted">5 Layers</span>
-        </div>
-        <div id="collections-list" class="collections-list">
-          <label class="toggle-row"><span>01_Set (Architecture)</span><input type="checkbox" data-col="01_Set" checked /></label>
-          <label class="toggle-row"><span>02_Props (Furniture &amp; Clutter)</span><input type="checkbox" data-col="02_Props" checked /></label>
-          <label class="toggle-row"><span>03_Characters (Humanoid Rigs)</span><input type="checkbox" data-col="03_Characters" checked /></label>
-          <label class="toggle-row"><span>Ceiling Rig &amp; Trusses</span><input id="chk-ceiling" type="checkbox" checked /></label>
-        </div>
-      </section>
-
-      <section class="panel-section">
-        <div class="section-header">
-          <h2>Stage Focus (Free Orbit)</h2>
-        </div>
-        <div class="focus-grid">
-          <button class="focus-btn" data-focus="desk">Main Desk</button>
-          <button class="focus-btn" data-focus="alex">Alex Close-Up</button>
-          <button class="focus-btn" data-focus="maya">Maya Close-Up</button>
-          <button class="focus-btn" data-focus="devon">Devon</button>
-          <button class="focus-btn" data-focus="confessional">Confessional</button>
-          <button class="focus-btn" data-focus="fullstage">Full Stage</button>
-        </div>
-      </section>
-
-      <section class="panel-section">
-        <div class="section-header">
-          <h2>Keyboard Shortcuts</h2>
-        </div>
-        <div class="shortcut-list mono">
-          <span><kbd>Space</kbd> Play/Pause</span>
-          <span><kbd>A</kbd> Auto-Edit</span>
-          <span><kbd>1–6</kbd> Cameras</span>
-          <span><kbd>0</kbd> Free Orbit</span>
-          <span><kbd>B</kbd> Toggle Bones</span>
-          <span><kbd>H</kbd> Toggle HUD</span>
-        </div>
+        <label class="toggle-row"><span>Soft Shadows</span><input id="chk-shadows" type="checkbox" checked /></label>
+        <label class="toggle-row"><span>Cine Safe Guides</span><input id="chk-cine-guides" type="checkbox" checked /></label>
       </section>
     </div>
   </aside>
@@ -249,45 +439,21 @@
   <!-- Bottom Multi-Cam Switcher & Timeline Deck -->
   <footer id="director-deck" class="director-deck hud-element">
     <div class="camera-strip" role="group" aria-label="Multi-Camera Switcher">
-      <button id="cam-btn-auto" class="cam-btn active" data-cam="AUTO">
-        <span class="cam-key">A</span>
-        <span class="cam-name">Auto Edit</span>
-      </button>
-      <button class="cam-btn" data-cam="Cam_Wide_Master">
-        <span class="cam-key">1</span>
-        <span class="cam-name">Wide Master</span>
-      </button>
-      <button class="cam-btn" data-cam="Cam_Handheld_A">
-        <span class="cam-key">2</span>
-        <span class="cam-name">Handheld</span>
-      </button>
-      <button class="cam-btn" data-cam="Cam_Confessional">
-        <span class="cam-key">3</span>
-        <span class="cam-name">Confessional</span>
-      </button>
-      <button class="cam-btn" data-cam="Cam_OTS_A">
-        <span class="cam-key">4</span>
-        <span class="cam-name">OTS Alex</span>
-      </button>
-      <button class="cam-btn" data-cam="Cam_OTS_B">
-        <span class="cam-key">5</span>
-        <span class="cam-name">OTS Maya</span>
-      </button>
-      <button class="cam-btn" data-cam="Cam_QA_Overhead">
-        <span class="cam-key">6</span>
-        <span class="cam-name">Overhead</span>
-      </button>
-      <button class="cam-btn" data-cam="ORBIT">
-        <span class="cam-key">0</span>
-        <span class="cam-name">Free Orbit</span>
-      </button>
+      <button id="cam-btn-auto" class="cam-btn active" data-cam="AUTO"><span class="cam-key">A</span><span class="cam-name">Auto Edit</span></button>
+      <button class="cam-btn" data-cam="Cam_Wide_Master"><span class="cam-key">1</span><span class="cam-name">Wide Master</span></button>
+      <button class="cam-btn" data-cam="Cam_Handheld_A"><span class="cam-key">2</span><span class="cam-name">Handheld</span></button>
+      <button class="cam-btn" data-cam="Cam_Confessional"><span class="cam-key">3</span><span class="cam-name">Confessional</span></button>
+      <button class="cam-btn" data-cam="Cam_OTS_A"><span class="cam-key">4</span><span class="cam-name">OTS Alex</span></button>
+      <button class="cam-btn" data-cam="Cam_OTS_B"><span class="cam-key">5</span><span class="cam-name">OTS Maya</span></button>
+      <button class="cam-btn" data-cam="Cam_QA_Overhead"><span class="cam-key">6</span><span class="cam-name">Overhead</span></button>
+      <button class="cam-btn" data-cam="ORBIT"><span class="cam-key">0</span><span class="cam-name">Free Orbit</span></button>
     </div>
 
     <div class="timeline-row">
       <div class="transport-controls">
         <button id="btn-play-pause" class="transport-btn primary" title="Play / Pause (Space)">Pause</button>
-        <button id="btn-step-back" class="transport-btn" title="Previous Frame">−1f</button>
-        <button id="btn-step-fwd" class="transport-btn" title="Next Frame">+1f</button>
+        <button id="btn-step-back" class="transport-btn">−1f</button>
+        <button id="btn-step-fwd" class="transport-btn">+1f</button>
         <select id="select-speed" class="speed-select mono" aria-label="Playback Speed">
           <option value="0.5">0.5×</option>
           <option value="1" selected>1.0×</option>
@@ -310,36 +476,6 @@
       </div>
     </div>
   </footer>
-
-  <!-- Unity, Open-Source Human & Pipeline Export Modal -->
-  <div id="unity-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="unity-modal-title">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="unity-modal-title">Open-Source Humanoid, Unity &amp; Mocap Pipeline</h2>
-        <button id="btn-close-unity" class="icon-btn subtle" aria-label="Close">Close</button>
-      </div>
-      <div class="modal-body">
-        <p class="modal-intro">
-          Built 100% on open-source standards: <strong>Blender 4.0</strong> (GPL), <strong>Three.js</strong> (MIT), <strong>MediaPipe Face &amp; Pose Landmarker</strong> (Apache-2.0), and <strong>glTF 2.0 / FBX</strong> for <strong>Unity &amp; Unreal Engine</strong>.
-        </p>
-
-        <div class="download-row">
-          <a class="download-btn" href="./assets/sitcom_stage.glb" download="sitcom_stage.glb">Download Stage GLB</a>
-          <a class="download-btn" href="./assets/scene_manifest.json" download="scene_manifest.json">Download Camera Manifest</a>
-        </div>
-
-        <h3>Open-Source MetaHuman Alternatives Supported (Drop-In `.glb` / `.vrm`)</h3>
-        <ul class="setup-steps">
-          <li><strong>MPFB2 / MakeHuman (Open-Source Blender Addon):</strong> Export realistic rigged human as `.glb` and load via <em>Load Open-Source Human</em> or `./assets/characters/`.</li>
-          <li><strong>Unity WebGL LiveLink:</strong> Attach <code>SitcomMultiCamDirector.cs</code> + <code>SitcomMocapRetargeter.cs</code> from <code>unity/Assets/SitcomStage3D/</code> to stream real-time webcam mocap JSON directly into Unity.</li>
-        </ul>
-
-        <h3>Blender CLI Rebuild &amp; Export</h3>
-        <pre class="code-snippet mono">blender --background --python build_and_render.py -- --mode build
-blender --background --python build_and_render.py -- --mode export --skip-build</pre>
-      </div>
-    </div>
-  </div>
 
   <script type="module" src="./app.js"></script>
 </body>
