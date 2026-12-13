@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SitcomStage-3D — Interactive WebGL Multi-Cam Studio Workspace</title>
+  <meta name="description" content="Interactive WebGL2 3D mockumentary sitcom stage and multi-camera virtual production workspace exported from Blender 4.0 and compatible with Unity." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314171d'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23e69d3c'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="viewport-container" aria-label="3D WebGL Sitcom Stage Viewport"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
+    <div class="loading-card">
+      <div class="loading-brand">SITCOMSTAGE-3D</div>
+      <div class="loading-subtitle">Loading Blender glTF 2.0 Stage &amp; Multi-Cam Rig</div>
+      <div class="loading-bar-track">
+        <div id="loading-bar-fill" class="loading-bar-fill"></div>
+      </div>
+      <div id="loading-status" class="loading-status">Initializing WebGL2 renderer…</div>
+    </div>
+  </div>
+
+  <!-- Top Broadcast Studio Header -->
+  <header id="studio-header" class="studio-header hud-element">
+    <div class="header-left">
+      <h1 class="brand-title">SITCOMSTAGE-3D</h1>
+      <div class="tally-readout">
+        <span id="tally-dot" class="tally-dot"></span>
+        <span id="active-cam-label" class="mono">AUTO · CAM_WIDE_MASTER</span>
+        <span class="divider">/</span>
+        <span id="active-lens-label" class="mono muted">32mm</span>
+      </div>
+      <span id="active-beat-label" class="beat-caption">Beat 1 — Wide Establishing</span>
+    </div>
+
+    <div class="header-right">
+      <div class="segmented-control" role="group" aria-label="Shading Mode">
+        <button id="btn-shade-pbr" class="seg-btn active" data-shade="pbr" title="PBR Studio Shading">PBR</button>
+        <button id="btn-shade-clay" class="seg-btn" data-shade="clay" title="Clay Previz Shading">Clay</button>
+        <button id="btn-shade-wire" class="seg-btn" data-shade="wire" title="Wireframe Topology">Wire</button>
+      </div>
+      <button id="btn-toggle-inspector" class="icon-btn active" title="Toggle Studio Inspector">Inspector</button>
+      <button id="btn-open-unity" class="icon-btn" title="Unity & Export Info">Unity / GLB</button>
+      <button id="btn-toggle-hud" class="icon-btn subtle" title="Hide UI (H)">HUD</button>
+    </div>
+  </header>
+
+  <!-- Floating HUD Restore Button (visible when HUD hidden) -->
+  <button id="btn-restore-hud" class="restore-hud-btn hidden" title="Show Studio Controls (H)">Show Studio UI (H)</button>
+
+  <!-- Right Collapsible Look-Dev & Collection Outliner Panel -->
+  <aside id="inspector-panel" class="inspector-panel hud-element" aria-label="Studio Look-Dev and Scene Inspector">
+    <section class="panel-section">
+      <div class="section-header">
+        <h2>Lighting Rig</h2>
+        <span id="fps-counter" class="mono muted">-- FPS</span>
+      </div>
+      <div class="preset-row">
+        <button class="preset-btn active" data-lighting="broadcast">Broadcast</button>
+        <button class="preset-btn" data-lighting="daylight">Daylight</button>
+        <button class="preset-btn" data-lighting="latenight">Late Night</button>
+      </div>
+
+      <div class="slider-group">
+        <label for="slider-exposure">
+          <span>Exposure</span>
+          <span id="val-exposure" class="mono">1.05</span>
+        </label>
+        <input id="slider-exposure" type="range" min="0.45" max="1.75" step="0.05" value="1.05" />
+      </div>
+
+      <div class="slider-group">
+        <label for="slider-key">
+          <span>Key Light</span>
+          <span id="val-key" class="mono">1.50</span>
+        </label>
+        <input id="slider-key" type="range" min="0.20" max="3.00" step="0.05" value="1.50" />
+      </div>
+
+      <div class="slider-group">
+        <label for="slider-rim">
+          <span>Warm Rim</span>
+          <span id="val-rim" class="mono">1.20</span>
+        </label>
+        <input id="slider-rim" type="range" min="0.00" max="3.00" step="0.05" value="1.20" />
+      </div>
+
+      <label class="toggle-row">
+        <span>Soft Shadows</span>
+        <input id="chk-shadows" type="checkbox" checked />
+      </label>
+    </section>
+
+    <section class="panel-section">
+      <div class="section-header">
+        <h2>Blender Collections</h2>
+        <span class="mono muted">5 Layers</span>
+      </div>
+      <div id="collections-list" class="collections-list">
+        <label class="toggle-row"><span>01_Set (Architecture)</span><input type="checkbox" data-col="01_Set" checked /></label>
+        <label class="toggle-row"><span>02_Props (Furniture &amp; Clutter)</span><input type="checkbox" data-col="02_Props" checked /></label>
+        <label class="toggle-row"><span>03_Characters (Cast Rigs)</span><input type="checkbox" data-col="03_Characters" checked /></label>
+        <label class="toggle-row"><span>Ceiling Rig &amp; Trusses</span><input id="chk-ceiling" type="checkbox" checked /></label>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <div class="section-header">
+        <h2>Stage Focus (Free Orbit)</h2>
+      </div>
+      <div class="focus-grid">
+        <button class="focus-btn" data-focus="desk">Main Desk</button>
+        <button class="focus-btn" data-focus="alex">Alex</button>
+        <button class="focus-btn" data-focus="maya">Maya</button>
+        <button class="focus-btn" data-focus="devon">Devon</button>
+        <button class="focus-btn" data-focus="confessional">Confessional</button>
+        <button class="focus-btn" data-focus="fullstage">Full Stage</button>
+      </div>
+    </section>
+
+    <section class="panel-section compact-shortcuts">
+      <div class="section-header">
+        <h2>Shortcuts</h2>
+      </div>
+      <div class="shortcut-list mono">
+        <span><kbd>Space</kbd> Play/Pause</span>
+        <span><kbd>A</kbd> Auto-Edit</span>
+        <span><kbd>1–6</kbd> Cameras</span>
+        <span><kbd>0</kbd> Free Orbit</span>
+        <span><kbd>H</kbd> Toggle HUD</span>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Bottom Multi-Cam Switcher & Timeline Deck -->
+  <footer id="director-deck" class="director-deck hud-element">
+    <div class="camera-strip" role="group" aria-label="Multi-Camera Switcher">
+      <button id="cam-btn-auto" class="cam-btn active" data-cam="AUTO">
+        <span class="cam-key">A</span>
+        <span class="cam-name">Auto Edit</span>
+      </button>
+      <button class="cam-btn" data-cam="Cam_Wide_Master">
+        <span class="cam-key">1</span>
+        <span class="cam-name">Wide Master</span>
+      </button>
+      <button class="cam-btn" data-cam="Cam_Handheld_A">
+        <span class="cam-key">2</span>
+        <span class="cam-name">Handheld</span>
+      </button>
+      <button class="cam-btn" data-cam="Cam_Confessional">
+        <span class="cam-key">3</span>
+        <span class="cam-name">Confessional</span>
+      </button>
+      <button class="cam-btn" data-cam="Cam_OTS_A">
+        <span class="cam-key">4</span>
+        <span class="cam-name">OTS Alex</span>
+      </button>
+      <button class="cam-btn" data-cam="Cam_OTS_B">
+        <span class="cam-key">5</span>
+        <span class="cam-name">OTS Maya</span>
+      </button>
+      <button class="cam-btn" data-cam="Cam_QA_Overhead">
+        <span class="cam-key">6</span>
+        <span class="cam-name">Overhead</span>
+      </button>
+      <button class="cam-btn" data-cam="ORBIT">
+        <span class="cam-key">0</span>
+        <span class="cam-name">Free Orbit</span>
+      </button>
+    </div>
+
+    <div class="timeline-row">
+      <div class="transport-controls">
+        <button id="btn-play-pause" class="transport-btn primary" title="Play / Pause (Space)">Pause</button>
+        <button id="btn-step-back" class="transport-btn" title="Previous Frame">−1f</button>
+        <button id="btn-step-fwd" class="transport-btn" title="Next Frame">+1f</button>
+        <select id="select-speed" class="speed-select mono" aria-label="Playback Speed">
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1.0×</option>
+          <option value="1.5">1.5×</option>
+        </select>
+      </div>
+
+      <div class="scrubber-wrap">
+        <div class="beat-markers">
+          <button class="beat-chip" data-frame="1">Beat 1 · Wide (F1–120)</button>
+          <button class="beat-chip" data-frame="121">Beat 2 · Snap-Zoom (F121–240)</button>
+          <button class="beat-chip" data-frame="241">Beat 3 · Confessional (F241–360)</button>
+        </div>
+        <input id="timeline-scrubber" class="timeline-scrubber" type="range" min="1" max="360" step="1" value="1" aria-label="Timeline Frame Scrubber" />
+      </div>
+
+      <div class="timecode-box mono">
+        <span id="timecode-display">00:00:00:01</span>
+        <span id="frame-display" class="muted">F001 / 360</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Unity & Export Modal -->
+  <div id="unity-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="unity-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="unity-modal-title">Unity &amp; WebGL Pipeline Integration</h2>
+        <button id="btn-close-unity" class="icon-btn subtle" aria-label="Close">Close</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-intro">
+          This workspace runs directly on the live Blender 4.0 glTF 2.0 export (<code>sitcom_stage.glb</code>) and evaluated multi-cam manifest (<code>scene_manifest.json</code>). The exact same assets and C# scripts are packaged for <strong>Unity 2022.3 LTS / Unity 6</strong> and <strong>Unity WebGL</strong>.
+        </p>
+
+        <div class="download-row">
+          <a class="download-btn" href="./assets/sitcom_stage.glb" download="sitcom_stage.glb">Download GLB (2.1 MB)</a>
+          <a class="download-btn" href="./assets/scene_manifest.json" download="scene_manifest.json">Download Camera Manifest JSON</a>
+          <a class="download-btn secondary" href="https://github.com/izmgamestudios/SitcomStage-3D" target="_blank" rel="noopener">View GitHub Repository</a>
+        </div>
+
+        <h3>Unity Quick Setup</h3>
+        <ol class="setup-steps">
+          <li>Copy <code>unity/Assets/SitcomStage3D/</code> into your Unity project's <code>Assets/</code> folder.</li>
+          <li>In Unity's top menu, run <strong>Tools → SitcomStage-3D → Setup Demo Scene &amp; WebGL Rig</strong>.</li>
+          <li>Press <strong>Play</strong> or build via <strong>File → Build Settings → WebGL</strong>.</li>
+        </ol>
+
+        <h3>Re-Export from Blender CLI</h3>
+        <pre class="code-snippet mono">blender --background --python build_and_render.py -- --mode export --skip-build</pre>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
