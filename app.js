@@ -8,8 +8,9 @@ import { MultiCamMocapManager } from './multicam_mocap.js';
 import { GyroVCamController } from './gyro_vcam.js';
 import { importModelFile, exportToGLB, exportToOBJ, exportToASCIIFBX, spawnStudioDecor } from './io_manager.js';
 import { createNeutralFullBodyFK, applyBodyAction, applyFullBodyManualFK } from './body_locomotion.js';
+import { attachArticulatedFingers, applyHandPose } from './hand_fingers.js';
 import { attachMarkerToObject, drawMarkerCanvas, LiveCodeScanner } from './marker_tracker.js';
-import { RejiSyncHost } from './reji_sync.js';
+import { RejiSyncHost, sanitizeRoomCode } from './reji_sync.js';
 
 const FPS = 24;
 const FRAME_START = 1;
@@ -42,6 +43,14 @@ const state = {
     Char_B_Maya: 'timeline',
     Char_C_Devon: 'timeline',
   },
+  actorHandPoses: {
+    Char_A_Alex: 'relaxed',
+    Char_B_Maya: 'relaxed',
+    Char_C_Devon: 'grip',
+  },
+  fingerCurlL: 0,
+  fingerCurlR: 0,
+  fingerSpread: 0,
   manualRigActive: false,
   manualRig: createNeutralFullBodyFK(),
   activeLayerId: '06_Custom_Decor',
@@ -263,9 +272,15 @@ let remoteGyroTimestamp = 0;
 
 // Broadcast Reji Control Room Sync Host (Desktop BroadcastChannel + Cross-Device PeerJS WebRTC)
 const rejiHostStatusEl = document.getElementById('reji-host-status');
+const rejiBtnEl = document.getElementById('btn-open-reji');
 const rejiHost = new RejiSyncHost({
   onStatus: (msg) => {
     if (rejiHostStatusEl) rejiHostStatusEl.textContent = msg;
+  },
+  onConnectionCount: (count, room) => {
+    if (rejiBtnEl) rejiBtnEl.textContent = count > 0 ? `Reji (${count})` : 'Reji';
+    const roomEl = document.getElementById('reji-room-code');
+    if (roomEl && room) roomEl.textContent = room;
   },
   onCommand: (cmd, payload) => {
     handleRejiCommand(cmd, payload || {});
@@ -307,6 +322,82 @@ function setActorAction(actorId, action) {
   requestRender();
 }
 
+function setActorHandPose(actorId, pose) {
+  state.actorHandPoses[actorId] = pose;
+  if (actorId === state.fkActor) {
+    document.querySelectorAll('[data-hand-pose]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.handPose === pose);
+    });
+  }
+  requestRender();
+}
+
+// Live Broadcast WebM Video Recorder & PNG Snapshot
+let videoRecorder = null;
+let videoChunks = [];
+function toggleVideoRecording() {
+  const hdrBtn = document.getElementById('btn-rec-video');
+  const panelBtn = document.getElementById('btn-rec-video-panel');
+  const statusEl = document.getElementById('rec-video-status');
+
+  if (videoRecorder && videoRecorder.state === 'recording') {
+    videoRecorder.stop();
+    hdrBtn?.classList.remove('rec-btn-live');
+    if (hdrBtn) hdrBtn.textContent = 'Rec';
+    panelBtn?.classList.remove('recording');
+    if (panelBtn) panelBtn.textContent = 'Rec Video (.webm)';
+    if (statusEl) statusEl.textContent = 'Saving…';
+    return;
+  }
+
+  if (typeof MediaRecorder === 'undefined' || !renderer.domElement.captureStream) {
+    showToast('Video recording is not supported on this browser.');
+    return;
+  }
+
+  try {
+    videoChunks = [];
+    const stream = renderer.domElement.captureStream(30);
+    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+      ? 'video/webm;codecs=vp9'
+      : 'video/webm';
+    videoRecorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_500_000 });
+    videoRecorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) videoChunks.push(ev.data);
+    };
+    videoRecorder.onstop = () => {
+      const blob = new Blob(videoChunks, { type: 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `sitcomstage3d_take_${Date.now()}.webm`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      if (statusEl) statusEl.textContent = 'Saved .webm';
+      showToast(`Saved broadcast video (${Math.round(blob.size / 1024)} KB)`);
+    };
+    videoRecorder.start(250);
+    hdrBtn?.classList.add('rec-btn-live');
+    if (hdrBtn) hdrBtn.textContent = '● Stop';
+    panelBtn?.classList.add('recording');
+    if (panelBtn) panelBtn.textContent = 'Stop & Save .webm';
+    if (statusEl) statusEl.textContent = 'REC ●';
+    showToast('Recording live broadcast canvas (.webm)…');
+  } catch (err) {
+    showToast(`Video Rec error: ${err.message}`);
+  }
+}
+
+function captureSnapshotPng() {
+  renderer.render(scene, camera);
+  const dataUrl = renderer.domElement.toDataURL('image/png');
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = `sitcomstage3d_${state.resolvedCamera}_F${Math.round(state.currentFrame)}.png`;
+  a.click();
+  showToast('Saved high-res PNG snapshot!');
+}
+
 function handleRejiCommand(cmd, p) {
   if (cmd === 'set_camera' && p.mode) {
     setCameraMode(p.mode);
@@ -333,9 +424,13 @@ function handleRejiCommand(cmd, p) {
   } else if (cmd === 'set_action' && p.actorId && p.action) {
     setActorAction(p.actorId, p.action);
     showToast(`Reji Action: ${p.actorId.replace('Char_', '')} → ${p.action.toUpperCase()}`);
+  } else if (cmd === 'set_hand_pose' && p.actorId && p.pose) {
+    setActorHandPose(p.actorId, p.pose);
+    showToast(`Reji Hand Pose: ${p.actorId.replace('Char_', '')} → ${p.pose.toUpperCase()}`);
   } else if (cmd === 'reset_rig') {
     const id = p.actorId || state.fkActor;
     setActorAction(id, 'timeline');
+    setActorHandPose(id, 'relaxed');
     window.__resetAllManualFK?.();
   } else if (cmd === 'set_bones') {
     setShowBones(!!p.visible);
@@ -603,6 +698,9 @@ function registerActorRig(actorId, armRoot, displayLabel = null) {
     skeletonLinks.push({ bone, parentBone: (bone.parent && boneSet.has(bone.parent)) ? bone.parent : null, jointMesh: jm, line });
   }
 
+  // Upgrade hands with articulated 5-finger geometry (Thumb, Index, Middle, Ring, Pinky)
+  attachArticulatedFingers(rig);
+
   if (displayLabel) {
     for (const selId of ['select-fk-actor', 'select-track-target']) {
       const sel = document.getElementById(selId);
@@ -692,6 +790,17 @@ function applyAllActorMocapAndFK(routedMocap, actionTimeSec) {
     if (rig) {
       applyFullBodyManualFK(rig, state.manualRig);
     }
+  }
+
+  // 4. Apply 5-Finger Articulated Hand Poses & Curl/Spread per Actor
+  for (const [actorId, rig] of Object.entries(actorRigs)) {
+    const pose = state.actorHandPoses[actorId] || 'relaxed';
+    const isSel = actorId === state.fkActor;
+    const curlL = isSel ? state.fingerCurlL : 0;
+    const curlR = isSel ? state.fingerCurlR : 0;
+    const spread = isSel ? state.fingerSpread : 0;
+    applyHandPose(rig, 'L', pose, curlL, spread);
+    applyHandPose(rig, 'R', pose, curlR, spread);
   }
 }
 
@@ -1496,6 +1605,33 @@ function bindUIEvents() {
     });
   });
 
+  // 5-Finger Hand Pose Presets & Curl / Spread Sliders
+  document.querySelectorAll('[data-hand-pose]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pose = btn.dataset.handPose;
+      setActorHandPose(state.fkActor, pose);
+      showToast(`${state.fkActor.replace('Char_', '')} Hands → ${pose.toUpperCase()}`);
+    });
+  });
+  document.getElementById('rig-finger-curl-l')?.addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    state.fingerCurlL = v / 100;
+    document.getElementById('val-finger-curl-l').textContent = `${Math.round(v)}%`;
+    requestRender();
+  });
+  document.getElementById('rig-finger-curl-r')?.addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    state.fingerCurlR = v / 100;
+    document.getElementById('val-finger-curl-r').textContent = `${Math.round(v)}%`;
+    requestRender();
+  });
+  document.getElementById('rig-finger-spread')?.addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    state.fingerSpread = v / 100;
+    document.getElementById('val-finger-spread').textContent = `${Math.round(v)}%`;
+    requestRender();
+  });
+
   for (const [id, valId, field, unit, scale, fmt] of fkSliderDefs) {
     const el = document.getElementById(id);
     const valEl = document.getElementById(valId);
@@ -1511,8 +1647,24 @@ function bindUIEvents() {
 
   document.getElementById('btn-reset-bones').addEventListener('click', () => {
     setActorAction(state.fkActor, 'timeline');
+    setActorHandPose(state.fkActor, 'relaxed');
+    state.fingerCurlL = 0; state.fingerCurlR = 0; state.fingerSpread = 0;
+    for (const [id, vId] of [
+      ['rig-finger-curl-l', 'val-finger-curl-l'],
+      ['rig-finger-curl-r', 'val-finger-curl-r'],
+      ['rig-finger-spread', 'val-finger-spread'],
+    ]) {
+      const el = document.getElementById(id), vEl = document.getElementById(vId);
+      if (el) el.value = '0';
+      if (vEl) vEl.textContent = '0%';
+    }
     resetAllManualFK();
   });
+
+  // Live Broadcast Video Recorder & PNG Snapshot
+  document.getElementById('btn-rec-video')?.addEventListener('click', toggleVideoRecording);
+  document.getElementById('btn-rec-video-panel')?.addEventListener('click', toggleVideoRecording);
+  document.getElementById('btn-snapshot-png')?.addEventListener('click', captureSnapshotPng);
 
   // QR / Barcode Object Tagging & Markerless Selected Lock
   document.getElementById('btn-attach-marker').addEventListener('click', () => {
@@ -1550,17 +1702,61 @@ function bindUIEvents() {
   document.getElementById('btn-zoom-out').addEventListener('click', () => adjustZoom(-10));
   document.getElementById('btn-zoom-reset').addEventListener('click', () => resetZoom());
 
-  // Reji Control Pairing Modal (Phone QR + Desktop Window)
+  // Reji Room Management & Invite Modal (Phone QR + Invite Share + Same-Tab / Desktop Window)
   const rejiModal = document.getElementById('reji-modal');
+  const hostRoomInput = document.getElementById('input-host-room');
+
+  const refreshRejiModal = async () => {
+    if (rejiRoomCodeEl) rejiRoomCodeEl.textContent = rejiHost.roomCode;
+    if (hostRoomInput) hostRoomInput.value = rejiHost.roomCode;
+    await renderRejiPairingQR();
+  };
+
   document.getElementById('btn-open-reji').addEventListener('click', async () => {
     rejiModal.classList.remove('hidden');
-    await renderRejiPairingQR();
-    rejiHost.enableRemoteWebRTC();
+    await refreshRejiModal();
+    await rejiHost.enableRemoteWebRTC();
+    await refreshRejiModal();
   });
   document.getElementById('btn-close-reji').addEventListener('click', () => rejiModal.classList.add('hidden'));
   rejiModal.addEventListener('click', (e) => { if (e.target === rejiModal) rejiModal.classList.add('hidden'); });
+
+  document.getElementById('btn-apply-room')?.addEventListener('click', async () => {
+    const clean = sanitizeRoomCode(hostRoomInput?.value);
+    if (!clean) { showToast('Enter a valid Room ID (letters/numbers/dash).'); return; }
+    await rejiHost.setRoomCode(clean);
+    await refreshRejiModal();
+    showToast(`Reji Room set to ${rejiHost.roomCode}`);
+  });
+  document.getElementById('btn-new-room')?.addEventListener('click', async () => {
+    await rejiHost.regenerateRoom();
+    await refreshRejiModal();
+    showToast(`New Reji Room created: ${rejiHost.roomCode}`);
+  });
+  document.getElementById('btn-switch-reji-same')?.addEventListener('click', () => {
+    window.location.href = rejiHost.getRejiUrl();
+  });
   document.getElementById('btn-open-desktop-reji').addEventListener('click', () => {
     window.open(rejiHost.getRejiUrl(), 'SitcomStage3D_Reji', 'width=980,height=700');
+  });
+  document.getElementById('btn-share-reji-invite')?.addEventListener('click', async () => {
+    const url = rejiHost.getRejiUrl();
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'SitcomStage-3D Reji Control',
+          text: `Join Studio Room ${rejiHost.roomCode}`,
+          url,
+        });
+        return;
+      } catch {}
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast(`Invite Link copied: ${rejiHost.roomCode}`);
+    } catch {
+      showToast(`Invite URL: ${url}`);
+    }
   });
   document.getElementById('btn-copy-reji-url').addEventListener('click', async () => {
     const url = rejiHost.getRejiUrl();
@@ -1625,12 +1821,20 @@ function bindUIEvents() {
     document.getElementById('cine-guides').classList.toggle('hidden', !e.target.checked);
   });
 
-  // Inspector & HUD toggles
+  // Inspector & Mobile Drawer toggles (auto-collapse on mobile so viewport is unobstructed!)
   const btnInspector = document.getElementById('btn-toggle-inspector');
+  const setInspectorOpen = (open) => {
+    inspectorPanel.classList.toggle('collapsed', !open);
+    btnInspector.classList.toggle('active', open);
+  };
+  if (window.innerWidth <= 820) {
+    setInspectorOpen(false);
+  }
   btnInspector.addEventListener('click', () => {
-    const collapsed = inspectorPanel.classList.toggle('collapsed');
-    btnInspector.classList.toggle('active', !collapsed);
+    setInspectorOpen(inspectorPanel.classList.contains('collapsed'));
   });
+  document.getElementById('btn-mobile-close-inspector')?.addEventListener('click', () => setInspectorOpen(false));
+
   const toggleHud = () => {
     state.hudVisible = !state.hudVisible;
     document.querySelectorAll('.hud-element').forEach((el) => el.classList.toggle('hidden', !state.hudVisible));
@@ -1685,7 +1889,7 @@ let fpsClock = lastTime;
 
 function animate(now) {
   requestAnimationFrame(animate);
-  const dt = Math.min(0.1, (now - lastTime) / 1000);
+  const dt = Math.max(0, Math.min(0.1, (now - lastTime) / 1000));
   lastTime = now;
   actionClock += dt;
 
@@ -1741,6 +1945,7 @@ function animate(now) {
       trackTarget: state.trackTarget,
       trackMode: state.trackMode,
       actorActions: state.actorActions,
+      actorHandPoses: state.actorHandPoses,
       showBones: state.showBones,
     });
   }
@@ -1755,4 +1960,6 @@ function animate(now) {
 
 bindUIEvents();
 initStage();
+// Auto-open Reji WebRTC Room in background so phones with the invite link connect immediately!
+rejiHost.enableRemoteWebRTC();
 requestAnimationFrame(animate);

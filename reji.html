@@ -255,7 +255,8 @@
 <body>
   <header class="reji-header">
     <div class="brand-group">
-      <span class="brand-title">SITCOMSTAGE-3D · REJI</span>
+      <a id="btn-back-studio" href="./index.html" class="btn teal" style="text-decoration:none;padding:6px 10px;">← 3D Studio</a>
+      <span class="brand-title">REJI CONTROL</span>
       <span class="on-air-pill mono"><span class="tally-dot"></span><span id="reji-cam-tally">AUTO · WIDE</span></span>
       <div class="telemetry-strip mono">
         <span>LENS <strong id="reji-lens-val">32mm</strong></span>
@@ -265,12 +266,13 @@
     <div class="connect-bar">
       <input id="input-room-id" class="room-input mono" type="text" placeholder="SITCOM-XXXX" aria-label="Studio Room ID" />
       <button id="btn-connect" class="btn primary">Connect</button>
+      <button id="btn-reji-invite" class="btn" title="Share / Copy Room Invite Link">Invite</button>
     </div>
   </header>
 
   <div class="status-banner mono">
-    <span id="reji-status-text">Ready — Desktop BroadcastChannel active. Enter Room ID or scan QR from Studio for Phone link.</span>
-    <a href="./index.html">Open 3D Studio ↗</a>
+    <span id="reji-status-text">Ready — Same-Device Bus active. Enter Room ID or scan QR from Studio for Phone link.</span>
+    <span id="reji-conn-pill" style="padding:2px 7px;border-radius:4px;background:rgba(255,255,255,0.08);color:var(--muted);white-space:nowrap;">LOCAL READY</span>
   </div>
 
   <main class="console-grid">
@@ -357,6 +359,19 @@
         <button class="btn touch-btn" data-action="wave">Wave Hand</button>
         <button id="btn-reji-reset-rig" class="btn touch-btn">Reset Rig</button>
       </div>
+      <div class="module-head" style="margin-top:4px;">
+        <h2>5-Finger Hand Poses</h2>
+        <span class="module-meta mono" id="reji-hand-meta">RELAXED</span>
+      </div>
+      <div class="grid-4">
+        <button class="btn touch-btn active" data-hand-pose="relaxed">Relaxed</button>
+        <button class="btn touch-btn" data-hand-pose="open">Open</button>
+        <button class="btn touch-btn" data-hand-pose="fist">Fist</button>
+        <button class="btn touch-btn" data-hand-pose="point">Point</button>
+        <button class="btn touch-btn" data-hand-pose="peace">Peace</button>
+        <button class="btn touch-btn" data-hand-pose="thumbsup">Thumb↑</button>
+        <button class="btn touch-btn" data-hand-pose="grip">Grip</button>
+      </div>
     </section>
 
     <!-- 4. AUTO-TRACKING, QR CODE LOCK, PHONE GYRO & LIGHTING -->
@@ -404,14 +419,16 @@
   </main>
 
   <script type="module">
-    import { RejiSyncRemote } from './reji_sync.js';
+    import { RejiSyncRemote, sanitizeRoomCode } from './reji_sync.js';
     import { GyroVCamController } from './gyro_vcam.js';
 
     const params = new URLSearchParams(window.location.search);
-    const initialRoom = (params.get('room') || '').trim().toUpperCase();
+    const initialRoom = sanitizeRoomCode(params.get('room') || sessionStorage.getItem('sitcomstage3d_room_code') || '');
 
     const roomInput = document.getElementById('input-room-id');
     const statusText = document.getElementById('reji-status-text');
+    const connPill = document.getElementById('reji-conn-pill');
+    const backStudioBtn = document.getElementById('btn-back-studio');
     const camTally = document.getElementById('reji-cam-tally');
     const camModeEl = document.getElementById('reji-cam-mode');
     const lensValEl = document.getElementById('reji-lens-val');
@@ -420,6 +437,7 @@
     const frameSlider = document.getElementById('slider-reji-frame');
     const lensSlider = document.getElementById('slider-reji-lens');
     const actionMetaEl = document.getElementById('reji-action-meta');
+    const handMetaEl = document.getElementById('reji-hand-meta');
     const trackMetaEl = document.getElementById('reji-track-meta');
     const actorSelect = document.getElementById('select-reji-actor');
     const bonesBtn = document.getElementById('btn-reji-bones');
@@ -435,6 +453,29 @@
       roomCode: initialRoom,
       onStatus: (msg) => {
         statusText.textContent = msg;
+      },
+      onConnectionState: (mode, room) => {
+        if (room) {
+          roomInput.value = room;
+          backStudioBtn.href = remote.getStudioUrl();
+        }
+        if (mode === 'webrtc') {
+          connPill.textContent = 'LIVE WebRTC';
+          connPill.style.background = 'rgba(73,197,170,0.22)';
+          connPill.style.color = '#84ead4';
+        } else if (mode === 'local') {
+          connPill.textContent = 'LOCAL SYNC';
+          connPill.style.background = 'rgba(73,197,170,0.18)';
+          connPill.style.color = '#84ead4';
+        } else if (mode === 'connecting') {
+          connPill.textContent = 'CONNECTING…';
+          connPill.style.background = 'rgba(230,157,60,0.2)';
+          connPill.style.color = '#f6c478';
+        } else {
+          connPill.textContent = 'STANDBY';
+          connPill.style.background = 'rgba(255,255,255,0.08)';
+          connPill.style.color = '#9aa4b2';
+        }
       },
       onTelemetry: (s) => {
         if (!s) return;
@@ -466,17 +507,44 @@
           actionMetaEl.textContent = act.toUpperCase();
           document.querySelectorAll('[data-action]').forEach((b) => b.classList.toggle('active', b.dataset.action === act));
         }
+        if (s.actorHandPoses && s.actorHandPoses[actorSelect.value]) {
+          const hp = s.actorHandPoses[actorSelect.value];
+          handMetaEl.textContent = hp.toUpperCase();
+          document.querySelectorAll('[data-hand-pose]').forEach((b) => b.classList.toggle('active', b.dataset.handPose === hp));
+        }
       },
     });
 
+    backStudioBtn.href = remote.getStudioUrl();
     if (initialRoom) {
       roomInput.value = initialRoom;
       remote.connect(initialRoom);
     }
 
     document.getElementById('btn-connect').addEventListener('click', () => {
-      const code = roomInput.value.trim().toUpperCase();
+      const code = sanitizeRoomCode(roomInput.value);
+      roomInput.value = code;
       remote.connect(code);
+      backStudioBtn.href = remote.getStudioUrl();
+    });
+
+    document.getElementById('btn-reji-invite').addEventListener('click', async () => {
+      const code = sanitizeRoomCode(roomInput.value || remote.roomCode);
+      const u = new URL(window.location.href);
+      if (code) u.searchParams.set('room', code);
+      const inviteUrl = u.toString();
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'SitcomStage-3D Reji Room', text: `Join Room ${code}`, url: inviteUrl });
+          return;
+        } catch {}
+      }
+      try {
+        await navigator.clipboard.writeText(inviteUrl);
+        statusText.textContent = `Copied Invite URL for Room ${code || 'LOCAL'}`;
+      } catch {
+        statusText.textContent = `Invite URL: ${inviteUrl}`;
+      }
     });
 
     // Camera Switcher Bus
@@ -521,13 +589,21 @@
       remote.send('jump_frame', { frame: Number(e.target.value) });
     });
 
-    // Actor Physical Actions & Bones
+    // Actor Physical Actions, 5-Finger Hand Poses & Bones
     document.querySelectorAll('[data-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const action = btn.dataset.action;
         document.querySelectorAll('[data-action]').forEach((b) => b.classList.toggle('active', b === btn));
         actionMetaEl.textContent = action.toUpperCase();
         remote.send('set_action', { actorId: actorSelect.value, action });
+      });
+    });
+    document.querySelectorAll('[data-hand-pose]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pose = btn.dataset.handPose;
+        document.querySelectorAll('[data-hand-pose]').forEach((b) => b.classList.toggle('active', b === btn));
+        handMetaEl.textContent = pose.toUpperCase();
+        remote.send('set_hand_pose', { actorId: actorSelect.value, pose });
       });
     });
     document.getElementById('btn-reji-reset-rig').addEventListener('click', () => remote.send('reset_rig', { actorId: actorSelect.value }));

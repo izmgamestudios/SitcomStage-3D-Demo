@@ -47,25 +47,32 @@
   <!-- Toast Notification -->
   <div id="studio-toast" class="studio-toast hidden mono" role="status" aria-live="polite"></div>
 
-  <!-- Broadcast Reji Control Pairing Modal (Phone QR + Desktop Window) -->
+  <!-- Broadcast Reji Control & Room Management Modal (Phone QR + Invite + Desktop Window) -->
   <div id="reji-modal" class="reji-modal hidden" role="dialog" aria-modal="true" aria-labelledby="reji-modal-title">
     <div class="reji-modal-card">
       <div class="reji-modal-head">
-        <h2 id="reji-modal-title">Broadcast Reji Control Room</h2>
+        <h2 id="reji-modal-title">Reji Room &amp; Remote Invite</h2>
         <button id="btn-close-reji" class="mini-btn" aria-label="Close Reji Modal">×</button>
       </div>
-      <p class="hint-text">Control cameras, optical zoom, physical actor actions, QR tracking, and phone gyroscope live from a second phone/tablet or Desktop window.</p>
+      <p class="hint-text">Share the invite link or scan the QR code from another phone/tablet to control cameras, zoom, actions, fingers &amp; gyro live.</p>
       <div class="reji-qr-wrap">
         <canvas id="reji-qr-canvas" width="184" height="184"></canvas>
         <div class="reji-room-info">
           <div class="section-sublabel" style="margin-top:0;">Studio Room ID</div>
           <div id="reji-room-code" class="reji-room-code mono">SITCOM-0000</div>
-          <div id="reji-host-status" class="reji-host-status mono">Desktop Bus Ready</div>
-          <div class="action-grid-2" style="margin-top:10px;">
-            <button id="btn-open-desktop-reji" class="focus-btn accent-soft">Desktop Reji ↗</button>
-            <button id="btn-copy-reji-url" class="focus-btn">Copy URL</button>
+          <div class="reji-room-edit-row">
+            <input id="input-host-room" type="text" class="compact-input mono" placeholder="Custom Room ID" maxlength="18" />
+            <button id="btn-apply-room" class="mini-btn">Set</button>
+            <button id="btn-new-room" class="mini-btn" title="Generate New Room">New</button>
           </div>
+          <div id="reji-host-status" class="reji-host-status mono">Initializing Room…</div>
         </div>
+      </div>
+      <div class="reji-modal-actions">
+        <button id="btn-switch-reji-same" class="focus-btn accent-soft">Switch to Reji View</button>
+        <button id="btn-open-desktop-reji" class="focus-btn">Desktop Window ↗</button>
+        <button id="btn-share-reji-invite" class="focus-btn">Share Invite Link</button>
+        <button id="btn-copy-reji-url" class="focus-btn">Copy Invite URL</button>
       </div>
     </div>
   </div>
@@ -74,7 +81,7 @@
   <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
     <div class="loading-card">
       <div class="loading-brand">SITCOMSTAGE-3D</div>
-      <div class="loading-subtitle">Multi-Cam Mocap · Gyro VCam · FBX/OBJ/GLB · Editable Layers · Reji</div>
+      <div class="loading-subtitle">Multi-Cam Mocap · Gyro VCam · 5-Finger Rig · Reji Room</div>
       <div class="loading-bar-track">
         <div id="loading-bar-fill" class="loading-bar-fill"></div>
       </div>
@@ -88,7 +95,7 @@
       <h1 class="brand-title">SITCOMSTAGE-3D</h1>
       <div class="tally-readout">
         <span id="tally-dot" class="tally-dot"></span>
-        <span id="active-cam-label" class="mono">AUTO · CAM_WIDE_MASTER</span>
+        <span id="active-cam-label" class="mono">AUTO · WIDE</span>
         <span class="divider">/</span>
         <span id="active-lens-label" class="mono muted">32mm</span>
       </div>
@@ -98,22 +105,23 @@
         <button id="btn-zoom-in" class="zoom-btn mono" title="Zoom In (])">+</button>
       </div>
       <span id="active-beat-label" class="beat-caption">Beat 1 — Wide Establishing</span>
-      <span id="mocap-badge" class="mocap-badge hidden mono">MULTICAM LIVE</span>
-      <span id="gyro-badge" class="gyro-badge hidden mono">GYRO VCAM</span>
+      <span id="mocap-badge" class="mocap-badge hidden mono">MOCAP LIVE</span>
+      <span id="gyro-badge" class="gyro-badge hidden mono">GYRO</span>
     </div>
 
     <div class="header-right">
-      <button id="btn-open-reji" class="icon-btn reji-btn" title="Open Phone / Desktop Reji Control Room">Reji Control</button>
-      <button id="btn-quick-multicam" class="icon-btn accent" title="Connect 2-Cam Dual Mocap (Actor + VCam)">+2-Cam</button>
-      <button id="btn-quick-gyro" class="icon-btn" title="Enable Phone Gyroscope Virtual Camera">Gyro</button>
-      <button id="btn-toggle-bones" class="icon-btn" title="Show 3D Humanoid Skeleton / Bone Rig (B)">Bones</button>
-      <div class="segmented-control" role="group" aria-label="Shading Mode">
+      <button id="btn-open-reji" class="icon-btn reji-btn" title="Open Reji Room / Switch to Reji Control">Reji</button>
+      <button id="btn-rec-video" class="icon-btn desktop-only" title="Record Live Broadcast WebM Video">Rec</button>
+      <button id="btn-quick-multicam" class="icon-btn accent desktop-only" title="Connect 2-Cam Dual Mocap (Actor + VCam)">+2-Cam</button>
+      <button id="btn-quick-gyro" class="icon-btn desktop-only" title="Enable Phone Gyroscope Virtual Camera">Gyro</button>
+      <button id="btn-toggle-bones" class="icon-btn desktop-only" title="Show 3D Humanoid Skeleton / Bone Rig (B)">Bones</button>
+      <div class="segmented-control desktop-only" role="group" aria-label="Shading Mode">
         <button id="btn-shade-pbr" class="seg-btn active" data-shade="pbr">PBR</button>
         <button id="btn-shade-clay" class="seg-btn" data-shade="clay">Clay</button>
         <button id="btn-shade-wire" class="seg-btn" data-shade="wire">Wire</button>
       </div>
-      <button id="btn-toggle-inspector" class="icon-btn active" title="Toggle Studio Inspector">Inspector</button>
-      <button id="btn-toggle-hud" class="icon-btn subtle" title="Hide UI (H)">HUD</button>
+      <button id="btn-toggle-inspector" class="icon-btn active" title="Toggle Studio Inspector">Tools</button>
+      <button id="btn-toggle-hud" class="icon-btn subtle desktop-only" title="Hide UI (H)">HUD</button>
     </div>
   </header>
 
@@ -126,6 +134,7 @@
       <button class="tab-btn" data-tab="assets" role="tab" aria-selected="false">Assets</button>
       <button class="tab-btn" data-tab="layers" role="tab" aria-selected="false">Layers</button>
       <button class="tab-btn" data-tab="riglook" role="tab" aria-selected="false">Rig/Look</button>
+      <button id="btn-mobile-close-inspector" class="mobile-close-tab" title="Close Tools">×</button>
     </div>
 
     <!-- TAB 1: MULTI-CAMERA MOCAP, PHONE GYRO VCAM & AUTO-TRACKING -->
@@ -371,6 +380,29 @@
           <input id="rig-jaw-open" type="range" min="0" max="100" step="1" value="0" />
         </div>
 
+        <div class="section-sublabel">5-Finger Hand Poses &amp; Articulation</div>
+        <div class="action-grid-4">
+          <button class="preset-btn active" data-hand-pose="relaxed">Relaxed</button>
+          <button class="preset-btn" data-hand-pose="open">Open</button>
+          <button class="preset-btn" data-hand-pose="fist">Fist</button>
+          <button class="preset-btn" data-hand-pose="point">Point</button>
+          <button class="preset-btn" data-hand-pose="peace">Peace</button>
+          <button class="preset-btn" data-hand-pose="thumbsup">Thumb↑</button>
+          <button class="preset-btn" data-hand-pose="grip">Grip</button>
+        </div>
+        <div class="slider-group">
+          <label for="rig-finger-curl-l"><span>Left Fingers Curl</span><span id="val-finger-curl-l" class="mono">0%</span></label>
+          <input id="rig-finger-curl-l" type="range" min="0" max="100" step="2" value="0" />
+        </div>
+        <div class="slider-group">
+          <label for="rig-finger-curl-r"><span>Right Fingers Curl</span><span id="val-finger-curl-r" class="mono">0%</span></label>
+          <input id="rig-finger-curl-r" type="range" min="0" max="100" step="2" value="0" />
+        </div>
+        <div class="slider-group">
+          <label for="rig-finger-spread"><span>Finger Spread</span><span id="val-finger-spread" class="mono">0%</span></label>
+          <input id="rig-finger-spread" type="range" min="-50" max="100" step="5" value="0" />
+        </div>
+
         <div class="section-sublabel">Hands &amp; Arms FK</div>
         <div class="slider-group">
           <label for="rig-arm-l"><span>Left Arm</span><span id="val-arm-l" class="mono">0°</span></label>
@@ -405,6 +437,17 @@
         <div class="slider-group">
           <label for="rig-foot-r"><span>Right Foot / Ankle</span><span id="val-foot-r" class="mono">0°</span></label>
           <input id="rig-foot-r" type="range" min="-45" max="45" step="1" value="0" />
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Broadcast Video Capture</h2>
+          <span id="rec-video-status" class="mono muted">Standby</span>
+        </div>
+        <div class="action-grid-2">
+          <button id="btn-rec-video-panel" class="focus-btn accent-soft">Rec Video (.webm)</button>
+          <button id="btn-snapshot-png" class="focus-btn">Snapshot (.png)</button>
         </div>
       </section>
 
